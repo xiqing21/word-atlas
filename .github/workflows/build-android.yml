@@ -1,0 +1,78 @@
+name: Build Android APK
+
+on:
+  workflow_dispatch:
+    inputs:
+      word_atlas_url:
+        description: 'Optional custom Word Atlas web URL (defaults to this repo GitHub Pages)'
+        required: false
+        default: ''
+  push:
+    branches:
+      - main
+    paths:
+      - 'android/**'
+      - '.github/workflows/build-android.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  build-apk:
+    name: Build Android Release APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out android directory only
+        uses: actions/checkout@v7
+        with:
+          sparse-checkout: |
+            android
+          sparse-checkout-cone-mode: true
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.8'
+          gradle-home-cache-cleanup: true
+
+      - name: Build Release APK
+        working-directory: android
+        env:
+          WORD_ATLAS_URL: ${{ inputs.word_atlas_url || format('https://{0}.github.io/{1}/', github.repository_owner, github.event.repository.name) }}
+          APP_VERSION_CODE: ${{ github.run_number }}
+          APP_VERSION_NAME: 1.0.${{ github.run_number }}
+        run: |
+          gradle assembleRelease --no-daemon
+          cp app/build/outputs/apk/release/app-release.apk ../word-atlas-android.apk
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: word-atlas-android-apk
+          path: word-atlas-android.apk
+
+      - name: Publish APK to GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="android-latest"
+          NOTES="词光 Word Atlas 开源版轻量安卓客户端（自动同步上游更新，无会员限制）。
+
+          - 加载地址：\`${{ inputs.word_atlas_url || format('https://{0}.github.io/{1}/', github.repository_owner, github.event.repository.name) }}\`
+          - 支持应用内下载离线包、导入/导出学习进度 JSON 与 Anki CSV
+          - 上游仓库更新后自动同步到网页端，手机端无需重新安装 APK"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" word-atlas-android.apk --clobber
+            gh release edit "$TAG" --notes "$NOTES"
+          else
+            gh release create "$TAG" word-atlas-android.apk \
+              --title "词光 Word Atlas Android APK" \
+              --notes "$NOTES"
+          fi

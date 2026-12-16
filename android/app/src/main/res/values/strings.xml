@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">词光</string>
+    <string name="offline_title">暂时无法连接到词光</string>
+    <string name="offline_message">请检查网络连接后重试。首次加载完成后，可在应用内下载离线包供无网使用。</string>
+    <string name="retry">重试</string>
+    <string name="press_back_again">再按一次返回键退出词光</string>
+    <string name="download_saved">已保存到下载目录：%1$s</string>
+    <string name="download_failed">导出文件失败，请重试</string>
+</resources>
