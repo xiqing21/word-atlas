@@ -1,8 +1,10 @@
 package io.github.xiqing21.wordatlas
 
+import android.Manifest
 import android.annotation.SuppressLint
 import android.content.ContentValues
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Color
 import android.net.Uri
 import android.os.Build
@@ -13,6 +15,7 @@ import android.util.Base64
 import android.view.View
 import android.webkit.DownloadListener
 import android.webkit.JavascriptInterface
+import android.webkit.PermissionRequest
 import android.webkit.URLUtil
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
@@ -28,6 +31,7 @@ import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import org.json.JSONObject
@@ -41,6 +45,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var retryButton: Button
 
     private var filePathCallback: ValueCallback<Array<Uri>>? = null
+    private var pendingWebPermission: PermissionRequest? = null
     private var lastBackPressedAt = 0L
 
     private val appBaseUri: Uri by lazy { Uri.parse(BuildConfig.WORD_ATLAS_URL) }
@@ -58,10 +63,27 @@ class MainActivity : AppCompatActivity() {
         callback.onReceiveValue(uris)
     }
 
+    private val notificationPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { /* User grant result handled on next notification */ }
+
+    private val audioPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        val req = pendingWebPermission ?: return@registerForActivityResult
+        pendingWebPermission = null
+        if (granted) {
+            req.grant(req.resources)
+        } else {
+            req.deny()
+        }
+    }
+
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
+        ReminderScheduler.ensureChannel(this)
 
         val rootContainer = findViewById<View>(R.id.rootContainer)
         ViewCompat.setOnApplyWindowInsetsListener(rootContainer) { view, insets ->
@@ -114,7 +136,7 @@ class MainActivity : AppCompatActivity() {
             displayZoomControls = false
         }
 
-        webView.addJavascriptInterface(DownloadBridge(), "WordAtlasAndroid")
+        webView.addJavascriptInterface(AndroidBridge(), "WordAtlasAndroid")
 
         webView.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
@@ -152,6 +174,26 @@ class MainActivity : AppCompatActivity() {
                     progressBar.progress = newProgress
                 } else {
                     progressBar.visibility = View.GONE
+                }
+            }
+
+            override fun onPermissionRequest(request: PermissionRequest?) {
+                if (request == null) return
+                val wantsAudio = request.resources.contains(PermissionRequest.RESOURCE_AUDIO_CAPTURE)
+                if (!wantsAudio) {
+                    request.deny()
+                    return
+                }
+                val hasAudio = ContextCompat.checkSelfPermission(
+                    this@MainActivity,
+                    Manifest.permission.RECORD_AUDIO
+                ) == PackageManager.PERMISSION_GRANTED
+                if (hasAudio) {
+                    runOnUiThread { request.grant(request.resources) }
+                } else {
+                    pendingWebPermission?.deny()
+                    pendingWebPermission = request
+                    audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
                 }
             }
 
@@ -211,6 +253,20 @@ class MainActivity : AppCompatActivity() {
         })
     }
 
+    private fun ensureNotificationPermission(): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return true
+        val granted = ContextCompat.checkSelfPermission(
+            this,
+            Manifest.permission.POST_NOTIFICATIONS
+        ) == PackageManager.PERMISSION_GRANTED
+        if (!granted) {
+            runOnUiThread {
+                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        }
+        return granted
+    }
+
     private fun isInAppUrl(uri: Uri): Boolean {
         val scheme = uri.scheme?.lowercase() ?: return false
         if (scheme == "about" || scheme == "blob" || scheme == "data") return true
@@ -265,11 +321,36 @@ class MainActivity : AppCompatActivity() {
     override fun onDestroy() {
         filePathCallback?.onReceiveValue(null)
         filePathCallback = null
+        pendingWebPermission?.deny()
+        pendingWebPermission = null
         webView.destroy()
         super.onDestroy()
     }
 
-    private inner class DownloadBridge {
+    private inner class AndroidBridge {
+        @JavascriptInterface
+        fun isAndroidApp(): Boolean = true
+
+        @JavascriptInterface
+        fun getReminderConfig(): String = ReminderScheduler.getConfigJson(this@MainActivity)
+
+        @JavascriptInterface
+        fun setDailyReminder(enabled: Boolean, hour: Int, minute: Int): Boolean {
+            if (enabled) {
+                ensureNotificationPermission()
+            }
+            ReminderScheduler.saveAndSchedule(this@MainActivity, enabled, hour, minute)
+            return true
+        }
+
+        @JavascriptInterface
+        fun sendTestNotification(): Boolean {
+            if (!ensureNotificationPermission()) {
+                return false
+            }
+            return ReminderScheduler.showNotification(this@MainActivity)
+        }
+
         @JavascriptInterface
         fun saveBase64File(base64Data: String, fileName: String, mimeType: String) {
             try {

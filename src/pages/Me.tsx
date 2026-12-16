@@ -9,6 +9,7 @@ import { Heatmap } from "../ui/Heatmap";
 import { OfflinePacks } from "../ui/OfflinePacks";
 import { toast } from "../ui/Toast";
 import "../styles/me-extras.css";
+import { MeExtras } from "../ext/MeExtras";
 import { streakOf } from "./Today";
 
 export function Me({ privateAvailable }: { privateAvailable: boolean }) {
@@ -288,6 +289,7 @@ export function Me({ privateAvailable }: { privateAvailable: boolean }) {
           <OfflinePacks />
         </section>
       </div>
+      <MeExtras />
     </div>
   );
 }

@@ -1,4 +1,4 @@
-import { BookOpen, ChevronLeft, ChevronRight, Compass, Github, Keyboard, Moon, Search, Sun, User } from "lucide-react";
+import { BookOpen, ChevronLeft, ChevronRight, Compass, Github, Keyboard, Moon, Search, Sparkles, Sun, User } from "lucide-react";
 import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { AtlasContext, useAtlas, useEntry } from "./atlas/context";
 import { loadOpenAtlas, loadPrivateAtlas } from "./atlas/data";
@@ -22,12 +22,14 @@ const Learn = lazy(() => import("./pages/Learn").then((m) => ({ default: m.Learn
 const Me = lazy(() => import("./pages/Me").then((m) => ({ default: m.Me })));
 const Onboarding = lazy(() => import("./pages/Onboarding").then((m) => ({ default: m.Onboarding })));
 const Practice = lazy(() => import("./pages/Practice").then((m) => ({ default: m.Practice })));
+const Studio = lazy(() => import("./ext/Studio").then((m) => ({ default: m.Studio })));
 const Splash = lazy(() => import("./ui/Splash").then((m) => ({ default: m.Splash })));
 
 const NAV: { page: Route["page"]; label: string; icon: typeof Compass }[] = [
   { page: "today", label: "今日", icon: Compass },
   { page: "atlas", label: "图鉴", icon: BookOpen },
   { page: "practice", label: "练习", icon: Keyboard },
+  { page: "studio", label: "进阶", icon: Sparkles },
   { page: "me", label: "我的", icon: User },
 ];
 
@@ -166,6 +168,7 @@ function Shell({ privateAvailable }: { privateAvailable: boolean }) {
           {route.page === "atlas" && <AtlasPage route={route} />}
           {route.page === "learn" && <Learn />}
           {route.page === "practice" && <Practice />}
+          {route.page === "studio" && <Studio />}
           {route.page === "me" && <Me privateAvailable={privateAvailable} />}
           {route.page === "about" && <About />}
         </Suspense>
